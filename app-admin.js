@@ -1968,6 +1968,7 @@ function anHBars(items, color) {
     <div style="height:8px;background:var(--border);border-radius:4px;overflow:hidden">
       <i style="display:block;height:100%;width:${Math.max(1, x.value / max * 100).toFixed(1)}%;background:${x.color || color || 'var(--blue)'};border-radius:4px"></i></div></div>`).join('');
 }
+const AN_TABS = { overview: 'نظرة عامة', aging: 'أعمار الذمم', sales: 'المبيعات', coll: 'التحصيلات' };
 function adAnalysis() {
   const r = S.an;
   const tab = S.anTab || 'overview';
@@ -1978,13 +1979,16 @@ function adAnalysis() {
       <div style="display:flex;gap:9px;align-items:flex-end;flex-wrap:wrap">
         <div><label>حتى تاريخ</label><input type="date" id="an-date" value="${esc((r && r.date) || S.anDate || todayISO())}" style="width:170px"></div>
         <button class="btn" onclick="A.loadAnalysis(true)">🔄 حدّث</button>
+        <button class="btn outline" onclick="A.anPdf()" ${r ? '' : 'disabled'}>🖨️ PDF</button>
+        <button class="btn outline" onclick="A.anExcel()" ${r ? '' : 'disabled'}>📊 Excel</button>
       </div>
+      <p class="muted" style="font-size:12px;margin-top:6px">زرار PDF و Excel بيطلّعوا التبويب المفتوح دلوقتي: <b>${AN_TABS[tab]}</b>${tab === 'aging' && r && r.aging.rows.length ? ' — ' + esc(anAgingSel(r.aging).name) : ''}</p>
       <p class="muted mt" style="font-size:12.5px">كل المبالغ بالريال شاملة الضريبة · المسودات مش محسوبة · التحصيلات = سندات القبض
         من العملاء بس (سندات الدفع للموردين مش داخلة)${r && r.syncStatus ? ' · آخر مزامنة مع قيود: ' + esc(r.syncStatus) : ''}</p>
     </div>
     <div class="pill-row">
-      ${[['overview', '📊 نظرة عامة'], ['aging', '⏳ أعمار الذمم'], ['sales', '🧾 المبيعات'], ['coll', '💰 التحصيلات']].map(([k, t]) =>
-        `<button class="pill ${tab === k ? 'active' : ''}" onclick="A.anTab('${k}')">${t}</button>`).join('')}
+      ${[['overview', '📊 '], ['aging', '⏳ '], ['sales', '🧾 '], ['coll', '💰 ']].map(([k, ic]) =>
+        `<button class="pill ${tab === k ? 'active' : ''}" onclick="A.anTab('${k}')">${ic}${AN_TABS[k]}</button>`).join('')}
     </div>`;
   if (S.anErr && !r) return head + `<div class="empty"><div class="big">⚠️</div>${esc(S.anErr)}<br>
     <button class="btn mt" onclick="A.loadAnalysis(true)">حاول تاني</button></div>`;
@@ -2052,8 +2056,7 @@ function anOverview(r) {
 function anAging(r) {
   const a = r.aging;
   if (!a.rows.length) return '<div class="empty"><div class="big">🗺️</div>مفيش مناطق متسجلة</div>';
-  const reg = S.anReg && a.rows.some(x => x.region === S.anReg) ? S.anReg : a.rows[0].region;
-  const cur = a.rows.find(x => x.region === reg);
+  const cur = anAgingSel(a), reg = cur.name;
   const seg = x => {
     const t = x.a30 + x.a60 + x.a90 + x.a90p;
     if (!t) return '';
@@ -2074,22 +2077,37 @@ function anAging(r) {
         <tr><th>المنطقة</th><th>عملاء عليهم رصيد</th><th>المستحق</th><th>أرصدة دائنة</th><th>لسه مااستحقش</th><th>1-30</th><th>31-60</th><th>61-90</th><th>+90</th><th>إجمالي المتأخر</th><th>% المتأخر</th></tr>
         ${a.rows.map(x => row(x)).join('')}${row(a.total, true)}
       </table></div></div>
-    <div class="pill-row">${a.rows.map((x, i) => `<button class="pill ${x.region === reg ? 'active' : ''}" onclick="A.anReg(${i})">${esc(x.region)} (${x.list.length})</button>`).join('')}</div>
+    <div class="pill-row">${a.rows.map((x, i) => `<button class="pill ${!cur.all && x.region === reg ? 'active' : ''}" onclick="A.anReg(${i})">${esc(x.region)} (${x.list.length})</button>`).join('')}
+      <button class="pill ${cur.all ? 'active' : ''}" onclick="A.anReg(-1)">🌍 كل المناطق (${a.rows.reduce((s, x) => s + x.list.length, 0)})</button></div>
     <div class="card"><b>${esc(reg)} — ${cur.list.length} عميل رصيدهم مش صفر</b>
       <div class="table-wrap mt"><table>
-        <tr><th>العميل</th><th>الرصيد</th><th>لسه مااستحقش</th><th>1-30</th><th>31-60</th><th>61-90</th><th>+90</th><th>المتأخر</th><th>آخر سداد</th><th>أيام من آخر سداد</th><th>آخر فاتورة</th><th></th></tr>
+        <tr><th>العميل</th>${cur.all ? '<th>المنطقة</th>' : ''}<th>الرصيد</th><th>لسه مااستحقش</th><th>1-30</th><th>31-60</th><th>61-90</th><th>+90</th><th>المتأخر</th><th>آخر سداد</th><th>أيام من آخر سداد</th><th>آخر فاتورة</th><th></th></tr>
         ${cur.list.map(c => `<tr>
           <td><b>${esc(c.name)}</b>${c.phone ? '<div class="muted" style="font-size:11.5px">' + esc(phoneOf(c.phone)) + '</div>' : ''}</td>
-          <td>${money(c.balance)}</td><td>${money(c.notDue)}</td><td>${money(c.a30)}</td><td>${money(c.a60)}</td><td>${money(c.a90)}</td>
+          ${cur.all ? '<td>' + esc(c.region) + '</td>' : ''}<td>${money(c.balance)}</td><td>${money(c.notDue)}</td><td>${money(c.a30)}</td><td>${money(c.a60)}</td><td>${money(c.a90)}</td>
           <td style="color:${c.a90p > 0 ? 'var(--red)' : 'inherit'};font-weight:${c.a90p > 0 ? 800 : 400}">${money(c.a90p)}</td>
           <td><b>${money(c.overdue)}</b></td><td>${esc(c.lastPay || '—')}</td><td>${daysBadge(c.sincePay)}</td><td>${esc(c.lastInv || '—')}</td>
           <td><button class="btn sm outline" onclick="A.statement('${esc(c.id)}')" title="كشف الحساب">📄</button></td></tr>`).join('')}
-        <tr style="font-weight:800;background:var(--blue-soft)"><td>إجمالي ${esc(reg)}</td>
+        <tr style="font-weight:800;background:var(--blue-soft)"><td>إجمالي ${esc(reg)}</td>${cur.all ? '<td></td>' : ''}
           ${['balance', 'notDue', 'a30', 'a60', 'a90', 'a90p', 'overdue'].map(kk => '<td>' + money(cur.list.reduce((s, c) => s + c[kk], 0)) + '</td>').join('')}
           <td colspan="4"></td></tr>
       </table></div></div>`;
 }
-A.anReg = i => { const x = S.an && S.an.aging.rows[i]; if (x) { S.anReg = x.region; render(); } };
+A.anReg = i => {
+  if (i === -1) { S.anReg = '*'; return render(); }
+  const x = S.an && S.an.aging.rows[i];
+  if (x) { S.anReg = x.region; render(); }
+};
+/** المنطقة المختارة في أعمار الذمم — أو كل المناطق مع بعض (مرتبين بالمتأخر) */
+function anAgingSel(a) {
+  if (S.anReg === '*') {
+    const list = [].concat.apply([], a.rows.map(x => x.list.map(c => Object.assign({ region: x.region }, c))))
+      .sort((x, y) => y.overdue - x.overdue || y.balance - x.balance);
+    return { all: true, name: 'كل المناطق', list: list };
+  }
+  const x = a.rows.find(z => z.region === S.anReg) || a.rows[0];
+  return { all: false, name: x.region, list: x.list };
+}
 
 function anYearTable(r, field, spanCur, spanPrev, withRate) {
   const years = r.yearly.map(y => y.year);
@@ -2156,6 +2174,260 @@ function anColl(r) {
         <tr style="font-weight:800;background:var(--blue-soft)"><td>الإجمالي</td>${regs.map(g => '<td>' + money(r.monthly.reduce((s, m) => s + (m.collByReg[g] || 0), 0)) + '</td>').join('')}
           <td>${money(tot('coll'))}</td><td>${tot('receipts')}</td><td>${money(tot('net'))}</td><td>${anPct(tot('net') > 0 ? tot('coll') / tot('net') * 100 : null)}</td></tr>
       </table></div></div>`;
+}
+
+// ----- تنزيل التحليل: PDF (طباعة) و Excel (ملف xlsx حقيقي من غير مكتبات) -----
+const AN_NOTE = 'كل المبالغ بالريال شاملة الضريبة · المسودات مش محسوبة · التحصيلات = سندات القبض من العملاء بس (سندات الموردين مش داخلة)';
+function anTabHtml(r, tab) {
+  return tab === 'aging' ? anAging(r) : tab === 'sales' ? anSales(r) : tab === 'coll' ? anColl(r) : anOverview(r);
+}
+function anTitle(r, tab) {
+  return AN_TABS[tab] + (tab === 'aging' && r.aging.rows.length ? ' — ' + anAgingSel(r.aging).name : '');
+}
+A.anPdf = () => {
+  const r = S.an;
+  if (!r) return;
+  const tab = S.anTab || 'overview', logo = logoSrc();
+  document.getElementById('print-area').innerHTML = `<style>@page { size: A4 landscape; margin: 9mm; }</style>
+    <div class="an-print">
+      <div class="stmt-head">
+        ${logo ? '<img class="stmt-logo" src="' + logo + '" alt="">' : ''}
+        <div class="stmt-company">${esc(companyName())}</div>
+        <div class="stmt-title">التحليل المالي — ${esc(anTitle(r, tab))}</div>
+        <div class="stmt-period">حتى تاريخ ${esc(r.date)} · تاريخ الإصدار ${todayISO()}</div>
+        <div class="stmt-period">${AN_NOTE}</div>
+      </div>
+      ${anTabHtml(r, tab)}
+      <div class="stmt-footer">صادر من نظام ${esc(companyName())}</div>
+    </div>`;
+  window.print();
+};
+A.anExcel = () => {
+  const r = S.an;
+  if (!r) return;
+  const tab = S.anTab || 'overview';
+  const title = anTitle(r, tab);
+  const sheets = anSheets(r, tab).map(sh => Object.assign({
+    title: companyName() + ' — التحليل المالي — ' + title,
+    note: 'حتى تاريخ ' + r.date + ' · ' + AN_NOTE
+  }, sh));
+  downloadBlob(('التحليل_المالي_' + title + '_' + r.date).replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, '_') + '.xlsx',
+    xlsxBlob(sheets));
+  toast('✅ الملف اتنزّل');
+};
+
+/**
+ * جداول التبويب المفتوح كبيانات (للإكسل): نفس الأرقام اللي على الشاشة.
+ * الخلية: نص · رقم (فلوس) · {v, t:'i'} عدد صحيح · {v, t:'p'} نسبة ككسر (0.25 = 25%)
+ */
+function anSheets(r, tab) {
+  const k = r.kpis, a = r.aging, regs = r.regions;
+  const I = v => ({ v: v === null || v === undefined ? '' : v, t: 'i' });
+  const P = v => ({ v: v, t: 'p' });
+  const frac = (x, y) => y ? x / y : '';
+  const gr = (c, p) => p ? c / p - 1 : '';
+  const sum = (list, f) => list.reduce((s, x) => s + (Number(f(x)) || 0), 0);
+  const span = r.year + ' لحد ' + anDM(r.date), lySpan = 'نفس الفترة ' + (r.year - 1);
+
+  if (tab === 'aging') {
+    const agRow = (x, name) => [name || x.region, I(x.customers), x.receivable, x.credit, x.notDue, x.a30, x.a60, x.a90, x.a90p,
+      x.overdue, P(frac(x.overdue, x.receivable))];
+    const out = [{ name: 'ملخص المناطق', blocks: [{ title: 'أعمار الذمم — ملخص حسب المنطقة',
+      head: ['المنطقة', 'عملاء عليهم رصيد', 'المستحق', 'أرصدة دائنة', 'لسه مااستحقش', '1-30', '31-60', '61-90', '+90', 'إجمالي المتأخر', '% المتأخر'],
+      rows: a.rows.map(x => agRow(x)), total: agRow(a.total, 'الإجمالي') }] }];
+    if (!a.rows.length) return out;
+    const sel = anAgingSel(a), L = sel.list, R = sel.all ? [''] : [];
+    out.push({ name: sel.name, blocks: [{ title: sel.name + ' — العملاء اللي رصيدهم مش صفر (' + L.length + ')',
+      head: ['العميل'].concat(sel.all ? ['المنطقة'] : [], ['الجوال', 'الرصيد', 'لسه مااستحقش', '1-30', '31-60', '61-90', '+90', 'المتأخر',
+        'آخر سداد', 'أيام من آخر سداد', 'آخر فاتورة']),
+      rows: L.map(c => [c.name].concat(sel.all ? [c.region] : [], [phoneOf(c.phone), c.balance, c.notDue, c.a30, c.a60, c.a90, c.a90p,
+        c.overdue, c.lastPay || '', I(c.sincePay), c.lastInv || ''])),
+      total: ['الإجمالي'].concat(R, [''], ['balance', 'notDue', 'a30', 'a60', 'a90', 'a90p', 'overdue'].map(f => sum(L, c => c[f])), ['', '', '']) }] });
+    return out;
+  }
+
+  if (tab === 'sales' || tab === 'coll') {
+    const coll = tab === 'coll', M = r.monthly;
+    const monthly = coll
+      ? { title: 'التحصيلات الشهرية حسب المنطقة',
+          head: ['الشهر'].concat(regs, ['إجمالي التحصيلات', 'عدد السندات', 'صافي المبيعات', 'نسبة التحصيل']),
+          rows: M.map(m => [m.month].concat(regs.map(g => m.collByReg[g] || 0), [m.coll, I(m.receipts), m.net, P(m.net > 0 ? m.coll / m.net : '')])),
+          total: ['الإجمالي'].concat(regs.map(g => sum(M, m => m.collByReg[g])),
+            [sum(M, m => m.coll), I(sum(M, m => m.receipts)), sum(M, m => m.net), P(frac(sum(M, m => m.coll), sum(M, m => m.net)))]) }
+      : { title: 'صافي المبيعات الشهري حسب المنطقة',
+          head: ['الشهر'].concat(regs, ['إجمالي المبيعات', 'المرتجعات', 'صافي المبيعات', 'عدد الفواتير']),
+          rows: M.map(m => [m.month].concat(regs.map(g => m.byReg[g] || 0), [m.gross, m.returns, m.net, I(m.invoices)])),
+          total: ['الإجمالي'].concat(regs.map(g => sum(M, m => m.byReg[g])),
+            [sum(M, m => m.gross), sum(M, m => m.returns), sum(M, m => m.net), I(sum(M, m => m.invoices))]) };
+    const field = coll ? 'coll' : 'net', cK = coll ? 'ytdColl' : 'ytdNet', pK = coll ? 'lyColl' : 'lyNet';
+    const sp = (g, kk) => g ? (r.regSpan[g] || {})[kk] || 0 : sum(regs, x => (r.regSpan[x] || {})[kk]);
+    const yv = (y, g) => g ? (y.byReg[g] || {})[field] || 0 : y[field];
+    const yRow = g => [g || 'الإجمالي'].concat(r.yearly.map(y => yv(y, g)), [sp(g, cK), sp(g, pK), P(gr(sp(g, cK), sp(g, pK)))]);
+    const yearly = { title: 'مقارنة سنوية (' + (coll ? 'التحصيلات' : 'صافي المبيعات') + ') — أول سنة من أول البيانات',
+      head: ['المنطقة'].concat(r.yearly.map(y => String(y.year)), [span, lySpan, 'النمو']),
+      rows: regs.map(g => yRow(g)).concat(coll ? [['نسبة التحصيل'].concat(r.yearly.map(y => P(y.net > 0 ? y.coll / y.net : '')),
+        [P(k.collectionRate === null ? '' : k.collectionRate / 100), P(frac(k.lyColl, k.lyNet)), ''])] : []),
+      total: yRow(null) };
+    const T = coll ? r.topColl : r.topSales;
+    const top = coll
+      ? { title: 'أكبر 15 عميل في التحصيل — ' + span, head: ['#', 'العميل', 'المنطقة', 'تحصيل ' + span, lySpan, 'النمو', 'رصيده الحالي'],
+          rows: T.map((c, i) => [I(i + 1), c.name, c.region, c.collYtd, c.collLy, P(gr(c.collYtd, c.collLy)), c.balance]) }
+      : { title: 'أكبر 15 عميل — صافي مبيعات ' + span, head: ['#', 'العميل', 'المنطقة', 'صافي ' + span, lySpan, 'النمو', 'من الإجمالي'],
+          rows: T.map((c, i) => [I(i + 1), c.name, c.region, c.ytd, c.ly, P(gr(c.ytd, c.ly)), P(frac(c.ytd, k.ytdNet))]) };
+    return [{ name: 'شهري', blocks: [monthly] }, { name: 'سنوي', blocks: [yearly] }, { name: 'أكبر العملاء', blocks: [top] }];
+  }
+
+  // نظرة عامة
+  const allCust = [].concat.apply([], a.rows.map(x => x.list.map(c => Object.assign({ region: x.region }, c))));
+  const top10 = allCust.sort((x, y) => y.overdue - x.overdue).slice(0, 10).filter(c => c.overdue > 0);
+  const last12 = r.monthly.slice(-12);
+  const ages = [['1-30 يوم', a.total.a30], ['31-60 يوم', a.total.a60], ['61-90 يوم', a.total.a90], ['أكتر من 90 يوم', a.total.a90p]];
+  return [{ name: 'نظرة عامة', blocks: [
+    { title: 'الأرقام الأساسية', head: ['البند', 'القيمة'], rows: [
+      ['المديونية المستحقة', k.receivable], ['عدد العملاء اللي عليهم رصيد', I(k.receivableCustomers)],
+      ['المتأخر', k.overdue], ['% المتأخر من المديونية', P(frac(k.overdue, k.receivable))],
+      ['متأخر أكتر من 90 يوم', k.a90p], ['% أكتر من 90 يوم من المتأخر', P(frac(k.a90p, k.overdue))],
+      ['متوسط أيام التحصيل', I(k.dso)],
+      ['صافي المبيعات ' + span, k.ytdNet], ['صافي المبيعات ' + lySpan, k.lyNet], ['نمو المبيعات', P(gr(k.ytdNet, k.lyNet))],
+      ['التحصيلات ' + span, k.ytdColl], ['التحصيلات ' + lySpan, k.lyColl], ['نمو التحصيلات', P(gr(k.ytdColl, k.lyColl))],
+      ['نسبة التحصيل (التحصيل ÷ صافي المبيعات)', P(k.collectionRate === null ? '' : k.collectionRate / 100)],
+      ['عملاء اشتروا في آخر 90 يوم', I(k.activeCustomers)], ['إجمالي العملاء', I(k.totalCustomers)]] },
+    { title: 'صافي المبيعات والتحصيلات — آخر 12 شهر', head: ['الشهر', 'صافي المبيعات', 'التحصيلات', 'نسبة التحصيل'],
+      rows: last12.map(m => [m.month, m.net, m.coll, P(m.net > 0 ? m.coll / m.net : '')]),
+      total: ['الإجمالي', sum(last12, m => m.net), sum(last12, m => m.coll), P(frac(sum(last12, m => m.coll), sum(last12, m => m.net)))] },
+    { title: 'المتأخرات حسب العمر', head: ['الفئة', 'المبلغ', '% من المتأخر'],
+      rows: ages.map(x => [x[0], x[1], P(frac(x[1], a.total.overdue))]), total: ['الإجمالي', a.total.overdue, P(a.total.overdue ? 1 : '')] },
+    { title: 'المديونية والمتأخر حسب المنطقة', head: ['المنطقة', 'المستحق', 'المتأخر', '% المتأخر'],
+      rows: a.rows.map(x => [x.region, x.receivable, x.overdue, P(frac(x.overdue, x.receivable))]),
+      total: ['الإجمالي', a.total.receivable, a.total.overdue, P(frac(a.total.overdue, a.total.receivable))] },
+    { title: 'أكبر 10 عملاء في المتأخرات', head: ['#', 'العميل', 'المنطقة', 'المتأخر', '% من كل المتأخر'],
+      rows: top10.map((c, i) => [I(i + 1), c.name, c.region, c.overdue, P(frac(c.overdue, k.overdue))]) }] }];
+}
+
+function downloadBlob(name, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+/** ملف zip من غير ضغط (STORE) — كفاية لملف xlsx، ومن غير أي مكتبة */
+function zipStore(files) {
+  const enc = new TextEncoder(), T = [];
+  for (let n = 0; n < 256; n++) { let c = n; for (let j = 0; j < 8; j++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; T[n] = c >>> 0; }
+  const crc = d => { let c = 0xFFFFFFFF; for (let i = 0; i < d.length; i++) c = T[(c ^ d[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const d = new Date();
+  const tm = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  const dt = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  const parts = [], dir = [];
+  let off = 0;
+  files.forEach(f => {
+    const name = enc.encode(f.name), data = typeof f.data === 'string' ? enc.encode(f.data) : f.data, c = crc(data);
+    const h = new DataView(new ArrayBuffer(30));
+    [[0, 0x04034b50, 4], [4, 20], [6, 0x0800], [8, 0], [10, tm], [12, dt], [14, c, 4], [18, data.length, 4], [22, data.length, 4],
+     [26, name.length], [28, 0]].forEach(([o, v, n]) => n === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true));
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const e = new DataView(new ArrayBuffer(46));
+    [[0, 0x02014b50, 4], [4, 20], [6, 20], [8, 0x0800], [10, 0], [12, tm], [14, dt], [16, c, 4], [20, data.length, 4],
+     [24, data.length, 4], [28, name.length], [42, off, 4]].forEach(([o, v, n]) => n === 4 ? e.setUint32(o, v, true) : e.setUint16(o, v, true));
+    dir.push(new Uint8Array(e.buffer), name);
+    off += 30 + name.length + data.length;
+  });
+  const size = dir.reduce((s, x) => s + x.length, 0), z = new DataView(new ArrayBuffer(22));
+  z.setUint32(0, 0x06054b50, true); z.setUint16(8, files.length, true); z.setUint16(10, files.length, true);
+  z.setUint32(12, size, true); z.setUint32(16, off, true);
+  return parts.concat(dir, [new Uint8Array(z.buffer)]);
+}
+
+/**
+ * ملف Excel حقيقي: كل شيت = عنوان + ملاحظة + جداول (عنوان، رأس، صفوف، إجمالي).
+ * الأرقام بتتكتب أرقام (مش نص) فالجمع والفلترة شغالين في Excel، والشيت من اليمين للشمال.
+ */
+function xlsxFiles(sheets) {
+  const X = s => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const col = n => { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+  const ST = { t: 1, m: 2, i: 3, p: 4 };       // الإجمالي = نفس النوع + 6
+  const txt = (ref, s, st) => `<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${X(s)}</t></is></c>`;
+  const cell = (ref, c, tot) => {
+    let v = c, t = typeof c === 'number' ? 'm' : 't';
+    if (c && typeof c === 'object') { v = c.v; t = c.t; }
+    if (t !== 't' && typeof v === 'number' && isFinite(v)) return `<c r="${ref}" s="${ST[t] + (tot ? 6 : 0)}"><v>${Math.round(v * 1e6) / 1e6}</v></c>`;
+    return txt(ref, v === null || v === undefined || (typeof v === 'number' && !isFinite(v)) ? '' : v, tot ? 7 : 1);
+  };
+  const shown = c => { const v = c && typeof c === 'object' ? c.v : c; return typeof v === 'number' ? money(v) : String(v == null ? '' : v); };
+  const used = {};
+  const names = sheets.map((sh, i) => {
+    let n = String(sh.name || 'شيت ' + (i + 1)).replace(/[\[\]:*?\/\\]/g, '-').slice(0, 28) || 'شيت';
+    while (used[n]) n = n.slice(0, 26) + ' ' + (i + 1);
+    used[n] = 1;
+    return n;
+  });
+  const sheetXml = sh => {
+    const rows = [], w = [];
+    let rn = 0;
+    const line = cells => { rn++; rows.push(`<row r="${rn}">${cells.map((f, i) => f(col(i) + rn)).join('')}</row>`); };
+    const fit = (i, s) => { w[i] = Math.max(w[i] || 9, Math.min(50, String(s).length * 1.15 + 3)); };
+    if (sh.title) line([ref => txt(ref, sh.title, 6)]);
+    if (sh.note) line([ref => txt(ref, sh.note, 11)]);
+    (sh.blocks || []).forEach(b => {
+      rn++;
+      line([ref => txt(ref, b.title, 12)]);
+      line(b.head.map((h, i) => { fit(i, h); return ref => txt(ref, h, 5); }));
+      b.rows.forEach(r => line(r.map((c, i) => { fit(i, shown(c)); return ref => cell(ref, c, false); })));
+      if (b.total) line(b.total.map((c, i) => { fit(i, shown(c)); return ref => cell(ref, c, true); }));
+    });
+    const cols = w.length ? '<cols>' + w.map((x, i) => `<col min="${i + 1}" max="${i + 1}" width="${(x || 9).toFixed(1)}" customWidth="1"/>`).join('') + '</cols>' : '';
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews>' + cols + '<sheetData>' + rows.join('') + '</sheetData></worksheet>';
+  };
+  const NS = 'http://schemas.openxmlformats.org', HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const border = '<border><left style="thin"><color rgb="FFC8D0DC"/></left><right style="thin"><color rgb="FFC8D0DC"/></right>' +
+    '<top style="thin"><color rgb="FFC8D0DC"/></top><bottom style="thin"><color rgb="FFC8D0DC"/></bottom><diagonal/></border>';
+  const xf = (fmt, font, fill, bd, extra) => `<xf numFmtId="${fmt}" fontId="${font}" fillId="${fill}" borderId="${bd}" xfId="0"` +
+    ` applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${extra ? ' applyAlignment="1">' + extra + '</xf>' : '/>'}`;
+  const styles = HEAD + `<styleSheet xmlns="${NS}/spreadsheetml/2006/main">` +
+    '<numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.00"/><numFmt numFmtId="165" formatCode="0.0%"/></numFmts>' +
+    '<fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF1E3A5F"/><name val="Calibri"/></font>' +
+    '<font><i/><sz val="10"/><color rgb="FF6B7A90"/><name val="Calibri"/></font></fonts>' +
+    '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FF1E3A5F"/><bgColor indexed="64"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFE8F0FE"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+    '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>' + border + '</borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="13">' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+    xf(0, 0, 0, 1) + xf(164, 0, 0, 1) + xf(3, 0, 0, 1) + xf(165, 0, 0, 1) +                        // 1-4 نص، فلوس، عدد، نسبة
+    xf(0, 2, 2, 1, '<alignment horizontal="center" vertical="center" wrapText="1"/>') +             // 5 رأس الجدول
+    xf(0, 3, 0, 0) +                                                                                 // 6 عنوان الشيت
+    xf(0, 1, 3, 1) + xf(164, 1, 3, 1) + xf(3, 1, 3, 1) + xf(165, 1, 3, 1) +                         // 7-10 الإجمالي
+    xf(0, 4, 0, 0) + xf(0, 1, 0, 0) +                                                                // 11 ملاحظة · 12 عنوان جدول
+    '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const files = [
+    { name: '[Content_Types].xml', data: HEAD + `<Types xmlns="${NS}/package/2006/content-types">` +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') +
+      '</Types>' },
+    { name: '_rels/.rels', data: HEAD + `<Relationships xmlns="${NS}/package/2006/relationships">` +
+      `<Relationship Id="rId1" Type="${NS}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+    { name: 'xl/workbook.xml', data: HEAD + `<workbook xmlns="${NS}/spreadsheetml/2006/main" xmlns:r="${NS}/officeDocument/2006/relationships"><sheets>` +
+      names.map((n, i) => `<sheet name="${X(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', data: HEAD + `<Relationships xmlns="${NS}/package/2006/relationships">` +
+      sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${NS}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') +
+      `<Relationship Id="rId${sheets.length + 1}" Type="${NS}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+    { name: 'xl/styles.xml', data: styles }
+  ];
+  sheets.forEach((sh, i) => files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: sheetXml(sh) }));
+  return files;
+}
+function xlsxBlob(sheets) {
+  return new Blob(zipStore(xlsxFiles(sheets)), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
 
 function adExportFiles() {

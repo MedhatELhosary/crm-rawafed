@@ -404,6 +404,16 @@ button:disabled { opacity: .6; cursor: not-allowed; }
   * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   .stmt-table tr { page-break-inside: avoid; }
   @page { size: A4; margin: 12mm; }
+  /* التحليل المالي: الجداول كاملة من غير سكرول، ومن غير زراير */
+  .an-print { direction: rtl; color: #111; }
+  .an-print button, .an-print .pill-row { display: none !important; }
+  .an-print .card, .an-print .kpi, .an-print .table-wrap { box-shadow: none !important; }
+  .an-print .card { border: 1px solid #dde3ec; margin-bottom: 8px; }
+  .an-print .table-wrap { overflow: visible !important; }
+  .an-print table { min-width: 0 !important; font-size: 10.5px; }
+  .an-print th, .an-print td { padding: 4px 5px; white-space: normal; }
+  .an-print tr, .an-print .kpi, .an-print svg { page-break-inside: avoid; }
+  .an-print .kpi-grid { grid-template-columns: repeat(4, 1fr); }
 }
 
 .flex { display: flex; gap: 9px; align-items: center; }
